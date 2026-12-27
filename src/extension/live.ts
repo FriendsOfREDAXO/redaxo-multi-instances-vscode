@@ -81,7 +81,8 @@ export function registerLiveCommands(context: vscode.ExtensionContext, manager: 
         if (!php) {
             return;
         }
-        let profile: RemoteProfile = { schema: 1, host, path: remotePath, php, domainMap: current?.domainMap ?? {}, exclude: current?.exclude ?? [], afterDeploy: current?.afterDeploy ?? [], respectGitignore: current?.respectGitignore };
+        // keeps settings only made in the file (port, backupDir …); console and media are detected again
+        let profile: RemoteProfile = { ...current, console: undefined, media: undefined, schema: 1, host, path: remotePath, php, domainMap: current?.domainMap ?? {}, exclude: current?.exclude ?? [], afterDeploy: current?.afterDeploy ?? [] };
         const errors = validateRemoteProfile(profile);
         if (errors.length) {
             throw new Error(errors.join('\n'));
@@ -214,7 +215,7 @@ export function registerLiveCommands(context: vscode.ExtensionContext, manager: 
         const go = l10n.t('Deploy {0} files', files.length);
         const detail = [
             l10n.t('Only these files are transferred – no database, no media, no local configuration. Nothing is deleted on the server.'),
-            l10n.t('Overwritten files are kept on the server in ~/backup-deploy-<time>/files.'),
+            l10n.t('Overwritten files are kept on the server in {0}/backup-deploy-<time>/files.', (p.backupDir ?? '~').replace(/\/+$/, '')),
             ...(p.afterDeploy.length ? [l10n.t('Afterwards: {0}', p.afterDeploy.join(' · '))] : []),
         ].join('\n\n');
         if (await vscode.window.showWarningMessage(l10n.t('Deploy {0} files to {1}:{2}?', files.length, p.host, p.path), { modal: true, detail }, go) !== go) {

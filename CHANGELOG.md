@@ -1,5 +1,18 @@
 # Changelog
 
+## Version 2.6.1 (2026-12-28)
+
+### 🐛 Fehlerbehebungen
+- **Live-Stand holen:** Der Datenbank-Dump braucht auf dem Server kein `tr` mehr (z. B. SSH in einer KeyHelp-Chroot), Fehler der
+  REDAXO-Konsole werden erkannt, und PHP-Startwarnungen verfälschen die Verbindungsdaten nicht mehr (#41).
+- **Live-Stand holen:** Hostnamen werden auch im consent_manager umgeschrieben (`rex_consent_manager_domain.uid`).
+- **Auf Live deployen:** neue Angabe `"backupDir"` in `redaxo-remote.json` für Server ohne beschreibbares Home-Verzeichnis.
+- **Live-Server einrichten:** ein in `redaxo-remote.json` eingetragener SSH-Port geht beim erneuten Einrichten nicht mehr verloren.
+- **Instanz importieren:** Dateien behalten ihre Änderungszeiten – das developer-AddOn hält sie sonst für neuer als die Datenbank.
+
+### 🔧 Geändert
+- Abhängigkeiten aktualisiert (u. a. Sicherheitskorrekturen in `cross-spawn` und `hono`).
+
 ## Version 2.6.0 (2026-11-22)
 
 ### ✨ Neu

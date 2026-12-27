@@ -194,11 +194,17 @@ describe('core e2e (Docker)', function () {
 
         it('exports and imports', async () => {
             const exportDir = path.join(dir, '_exports');
+            const old = new Date('2024-01-02T03:04:05Z');
+            const dated = path.join((await manager.get(name)).webrootPath, 'dated.txt');
+            await fs.writeFile(dated, 'x');
+            await fs.utimes(dated, old, old);
             const res = await manager.exportInstance(name, exportDir);
             assert.ok(res.databaseIncluded);
             assert.ok(res.sizeBytes > 1_000_000);
             const copy = await manager.importInstance(res.archive, 'e2e-copy');
             assert.equal(copy.status, 'running');
+            // the developer add-on compares file times with the database
+            assert.equal((await fs.stat(path.join(copy.webrootPath, 'dated.txt'))).mtime.toISOString(), old.toISOString());
             const user = await manager.query('e2e-copy', "SELECT name FROM rex_user WHERE login = 'admin'", { readOnly: true });
             assert.equal(user.rows[0][0], 'E2E');
             assert.ok((await manager.listDatabases('e2e-copy')).includes('extra_db'));

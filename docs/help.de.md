@@ -98,7 +98,9 @@ Schlüssel, die Datenbank-Zugangsdaten liest die Extension bei jedem Dump auf de
 
 Ausgenommen sind außerdem Dateien aus `.gitignore` (abschaltbar mit `"respectGitignore": false`) und Muster aus einer
 `.deployignore` im Webroot bzw. `"exclude"` in `redaxo-remote.json`. Hostnamen für das Holen: `"domainMap"`, z. B.
-`{"www.example.org": "shop.localhost"}` – umgeschrieben werden YRewrite, URL-AddOn, consent_kit und `rex_config`.
+`{"www.example.org": "shop.localhost"}` – umgeschrieben werden YRewrite, URL-AddOn, consent_kit,
+consent_manager und `rex_config`. Gibt es das Home-Verzeichnis auf dem Server nicht oder ist es nicht beschreibbar (z. B. SSH in
+einer Chroot), legt `"backupDir"` (absoluter Pfad außerhalb des Projektordners) fest, wohin die Sicherungen beim Deploy kommen.
 
 ## Lokale Server (ohne Docker)
 

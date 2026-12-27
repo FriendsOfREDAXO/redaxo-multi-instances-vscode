@@ -2,7 +2,7 @@
   "name": "redaxo-multi-instances-manager",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "publisher": "skerbis",
   "icon": "resources/icon.png",
   "repository": {
@@ -1804,7 +1804,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^26.6.11",
+    "@types/node": "^22.20.5",
     "@types/vscode": "^1.118.0",
     "@vscode/l10n-dev": "^0.0.35",
     "@vscode/test-cli": "^0.0.15",

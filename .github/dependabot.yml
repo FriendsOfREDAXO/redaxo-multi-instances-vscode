@@ -20,6 +20,9 @@ updates:
     ignore:
       # must match the minimum VS Code version in engines.vscode
       - dependency-name: '@types/vscode'
+      # must match the Node.js version of the minimum VS Code version
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
       # typescript-eslint does not support TypeScript 7 yet
       - dependency-name: typescript
         update-types: ['version-update:semver-major']

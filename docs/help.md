@@ -97,7 +97,9 @@ credentials are read on the server from REDAXO (`db:connection-options`) for eve
 
 Also excluded: files from `.gitignore` (turn off with `"respectGitignore": false`) and patterns from a `.deployignore` in
 the web root or `"exclude"` in `redaxo-remote.json`. Host names when pulling: `"domainMap"`, e.g.
-`{"www.example.org": "shop.localhost"}` – YRewrite, URL add-on, consent_kit and `rex_config` are rewritten.
+`{"www.example.org": "shop.localhost"}` – YRewrite, URL add-on, consent_kit, consent_manager and
+`rex_config` are rewritten. If the home folder does not exist on the server or is not writable (e.g. SSH in a chroot), set
+`"backupDir"` (absolute path outside the project folder) for the backups made by a deploy.
 
 ## Local servers (without Docker)
 
