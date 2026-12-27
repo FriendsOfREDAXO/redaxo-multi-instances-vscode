@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## Version 2.6.1 (2026-12-28)
 
 ### 🐛 Fehlerbehebungen
 - **Live-Stand holen:** Der Datenbank-Dump braucht auf dem Server kein `tr` mehr (z. B. SSH in einer KeyHelp-Chroot), Fehler der
