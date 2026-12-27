@@ -382,7 +382,7 @@
   "Deploy {0} → {1}: pick the files": "Deploy {0} → {1}: Dateien auswählen",
   "Deploy {0} files": "{0} Dateien deployen",
   "Only these files are transferred – no database, no media, no local configuration. Nothing is deleted on the server.": "Übertragen werden nur diese Dateien – keine Datenbank, keine Medien, keine lokale Konfiguration. Auf dem Server wird nichts gelöscht.",
-  "Overwritten files are kept on the server in ~/backup-deploy-<time>/files.": "Überschriebene Dateien bleiben auf dem Server in ~/backup-deploy-<Zeit>/files erhalten.",
+  "Overwritten files are kept on the server in {0}/backup-deploy-<time>/files.": "Überschriebene Dateien bleiben auf dem Server in {0}/backup-deploy-<Zeit>/files erhalten.",
   "Afterwards: {0}": "Danach: {0}",
   "Deploy {0} files to {1}:{2}?": "{0} Dateien nach {1}:{2} deployen?",
   "Deploying {0}…": "Deploye {0}…",

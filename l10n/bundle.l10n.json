@@ -193,7 +193,7 @@
   "Deploy {0} → {1}: pick the files": "Deploy {0} → {1}: pick the files",
   "Deploy {0} files": "Deploy {0} files",
   "Only these files are transferred – no database, no media, no local configuration. Nothing is deleted on the server.": "Only these files are transferred – no database, no media, no local configuration. Nothing is deleted on the server.",
-  "Overwritten files are kept on the server in ~/backup-deploy-<time>/files.": "Overwritten files are kept on the server in ~/backup-deploy-<time>/files.",
+  "Overwritten files are kept on the server in {0}/backup-deploy-<time>/files.": "Overwritten files are kept on the server in {0}/backup-deploy-<time>/files.",
   "Afterwards: {0}": "Afterwards: {0}",
   "Deploy {0} files to {1}:{2}?": "Deploy {0} files to {1}:{2}?",
   "Deploying {0}…": "Deploying {0}…",

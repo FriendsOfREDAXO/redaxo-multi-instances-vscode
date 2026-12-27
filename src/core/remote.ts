@@ -32,6 +32,11 @@ export interface RemoteProfile {
     exclude: string[];
     /** Commands run on the server in `path` after a deploy, e.g. `{php} {console} cache:clear`. */
     afterDeploy: string[];
+    /**
+     * Absolute folder on the server for the backups of overwritten files (default: the home folder). Needed when `$HOME`
+     * does not exist or is not writable, e.g. in an SSH chroot. Must be outside `path`.
+     */
+    backupDir?: string;
     /** Skip files ignored by git (`.gitignore` in every folder). Default true; off for built files that git ignores. */
     respectGitignore?: boolean;
 }
@@ -105,6 +110,10 @@ export function validateRemoteProfile(p: RemoteProfile): string[] {
     if (!p.path.trim() || /[\n\0]/.test(p.path)) {
         errors.push('Invalid server path');
     }
+    // rsync hands this path to the shell on the server: no spaces or shell syntax
+    if (p.backupDir !== undefined && (typeof p.backupDir !== 'string' || !/^\/[\w.@+/-]*$/.test(p.backupDir) || p.backupDir.split('/').includes('..'))) {
+        errors.push(`Invalid backup folder (absolute path without spaces or special characters expected): ${String(p.backupDir)}`);
+    }
     for (const [from, to] of Object.entries(p.domainMap)) {
         if (!/^[a-z0-9.*-]+$/i.test(from) || !/^[a-z0-9.*-]+$/i.test(to)) {
             errors.push(`Invalid domain mapping: ${from} → ${to}`);
@@ -130,13 +139,18 @@ export async function remoteExec(p: RemoteProfile, script: string, timeout = 120
     return res.stdout;
 }
 
+/** PHP call whose output is parsed: startup warnings and errors go to stderr instead of polluting stdout. */
+function quietPhp(p: RemoteProfile): string {
+    return `${sq(p.php)} -d display_startup_errors=0 -d display_errors=stderr`;
+}
+
 /** Tests the connection and finds console, media folder, versions and the dump tool. */
 export async function inspectRemote(p: RemoteProfile): Promise<RemoteInfo> {
     const script = [
         'echo "home=$HOME"', 'echo "path=$(pwd)"',
         'for c in bin/console redaxo/bin/console project/bin/console; do [ -f "$c" ] && { echo "console=$c"; break; }; done',
         'for m in public/media media project/public/media; do [ -d "$m" ] && { echo "media=$m"; break; }; done',
-        `echo "php=$(${sq(p.php)} -r 'echo PHP_VERSION;' 2>/dev/null)"`,
+        `echo "php=$(${quietPhp(p)} -r 'echo PHP_VERSION;' 2>/dev/null)"`,
         'echo "dump=$(command -v mariadb-dump || command -v mysqldump)"',
     ].join('; ');
     const out = await remoteExec(p, script, 30_000);
@@ -144,10 +158,23 @@ export async function inspectRemote(p: RemoteProfile): Promise<RemoteInfo> {
     const info: RemoteInfo = { home: v('home') ?? '', path: v('path') ?? p.path, console: v('console'), media: v('media'), phpVersion: v('php'), dumpTool: v('dump') };
     const consolePath = p.console ?? info.console;
     if (consolePath && info.phpVersion) {
-        const ver = await remoteExec(p, `${sq(p.php)} ${sq(consolePath)} --version 2>/dev/null | head -n 1`, 30_000).catch(() => '');
+        const ver = await remoteExec(p, `${quietPhp(p)} ${sq(consolePath)} --version 2>/dev/null`, 30_000).catch(() => '');
         info.redaxoVersion = /(\d+\.[\w.-]+)/.exec(ver)?.[1];
     }
     return info;
+}
+
+/**
+ * Shell script for the dump. Only shell builtins besides PHP, the dump tool and gzip: chroots often lack `tr` and other
+ * tools. The console runs outside of a pipeline, so `exit 4` catches its failure.
+ */
+export function dumpScript(p: RemoteProfile, consolePath: string): string {
+    return [
+        'D=$(command -v mariadb-dump || command -v mysqldump) || { echo "no mariadb-dump/mysqldump on the server" >&2; exit 3; }',
+        `O=$(${quietPhp(p)} ${sq(consolePath)} db:connection-options) || exit 4`,
+        `O=$(printf '%s\\n' "$O" | while IFS= read -r l; do printf '%s ' "$l"; done)`,
+        'eval "\\"$D\\" --single-transaction --no-tablespaces --routines --triggers --hex-blob --default-character-set=utf8mb4 $O" | gzip -c',
+    ].join('; ');
 }
 
 /**
@@ -159,9 +186,7 @@ export async function pullDatabase(p: RemoteProfile, outFile: string, onProgress
     if (!consolePath) {
         throw new Error('REDAXO console not found on the server – set "console" in redaxo-remote.json');
     }
-    const dump = 'D=$(command -v mariadb-dump || command -v mysqldump) || { echo "no mariadb-dump/mysqldump on the server" >&2; exit 3; }';
-    const opts = `O=$(${sq(p.php)} ${sq(consolePath)} db:connection-options | tr '\\n' ' ') || exit 4`;
-    const script = `${dump}; ${opts}; eval "\\"$D\\" --single-transaction --no-tablespaces --routines --triggers --hex-blob --default-character-set=utf8mb4 $O" | gzip -c`;
+    const script = dumpScript(p, consolePath);
     await fs.mkdir(path.dirname(outFile), { recursive: true });
     return new Promise<number>((resolve, reject) => {
         const child = spawn('ssh', [...sshArgs(p), `cd ${sq(p.path)} && ${script}`], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -268,8 +293,23 @@ export async function remoteFile(p: RemoteProfile, rel: string): Promise<string>
 }
 
 /**
+ * Creates the backup folder and prints its absolute path. Refuses a folder inside the project: backups of PHP files could
+ * be reachable from the web there. Runs in the project folder (remoteExec).
+ */
+export function backupFolderScript(p: RemoteProfile, name: string): string {
+    return [
+        `B=${p.backupDir ? sq(p.backupDir) : '"$HOME"'}`,
+        `mkdir -p "$B"/${sq(name)}/files || { echo "backup folder $B is not writable - set \\"backupDir\\" (absolute path) in ${REMOTE_FILE}" >&2; exit 5; }`,
+        `D=$(cd "$B"/${sq(name)} && pwd -P) || exit 5`,
+        // the home folder itself may be the project folder; only an explicitly chosen folder is checked
+        ...(p.backupDir ? [`case "$D/" in "$(pwd -P)"/*) rmdir "$D/files" "$D"; echo "backup folder $B is inside the project folder" >&2; exit 6;; esac`] : []),
+        'printf %s "$D"',
+    ].join('; ');
+}
+
+/**
  * Deploy: transfers new and changed files (optionally only `onlyFiles`) to the server. Overwritten files are kept in
- * `~/backup-deploy-<timestamp>/files` on the server; nothing is deleted there. With `dryRun` only the list is returned.
+ * `~/backup-deploy-<timestamp>/files` (or below `backupDir`) on the server; nothing is deleted there. With `dryRun` only the list is returned.
  */
 export async function deploy(p: RemoteProfile, localRoot: string, options: { dryRun?: boolean; onlyFiles?: string[]; now?: Date } = {}): Promise<DeployResult> {
     const stamp = (options.now ?? new Date()).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
@@ -284,12 +324,9 @@ export async function deploy(p: RemoteProfile, localRoot: string, options: { dry
         await fs.writeFile(list, `${options.onlyFiles?.join('\n')}\n`, 'utf8');
     }
     try {
-        if (!options.dryRun) {
-            await remoteExec(p, `mkdir -p "$HOME"/${sq(backupDir)}/files`, 30_000);
-        }
-        const home = options.dryRun ? '' : (await remoteExec(p, 'printf %s "$HOME"', 30_000)).trim();
+        const backup = options.dryRun ? '' : await remoteExec(p, backupFolderScript(p, backupDir), 30_000);
         const res = await run('rsync', [
-            '-rlptzc', '--itemize-changes', ...(options.dryRun ? ['-n'] : ['--backup', `--backup-dir=${home}/${backupDir}/files`]),
+            '-rlptzc', '--itemize-changes', ...(options.dryRun ? ['-n'] : ['--backup', `--backup-dir=${backup}/files`]),
             ...(list ? [`--files-from=${list}`] : []), ...(await excludeArgs(p, localRoot)),
             '-e', rsyncSsh(p), `${localRoot}/`, `${p.host}:${remotePath(p)}/`,
         ], { allowFailure: true, timeout: 60 * 60_000 });
@@ -297,7 +334,7 @@ export async function deploy(p: RemoteProfile, localRoot: string, options: { dry
             throw new Error(`rsync: ${res.stderr.trim() || `exit ${res.code}`}`);
         }
         const files = parseItemized(res.stdout);
-        const result: DeployResult = { files, backupDir: options.dryRun ? undefined : `~/${backupDir}`, afterDeploy: [] };
+        const result: DeployResult = { files, backupDir: options.dryRun ? undefined : p.backupDir ? backup : `~/${backupDir}`, afterDeploy: [] };
         if (!options.dryRun && files.length) {
             const consolePath = p.console ?? '';
             for (const template of p.afterDeploy) {
@@ -320,7 +357,7 @@ export async function deploy(p: RemoteProfile, localRoot: string, options: { dry
 
 /**
  * SQL that rewrites live host names to local ones after an import – only for columns that exist (`table.column` in `columns`): YRewrite domains and
- * aliases, consent_kit, the URL add-on index and values in rex_config. `domainMap` values are validated host names.
+ * aliases, consent_kit, consent_manager, the URL add-on index and values in rex_config. `domainMap` values are validated host names.
  */
 export function domainRewrites(domainMap: Record<string, string>, columns: ReadonlySet<string>): string[] {
     const out: string[] = [];
@@ -333,7 +370,7 @@ export function domainRewrites(domainMap: Record<string, string>, columns: Reado
         const where = (col: string) => `${col} LIKE ${lit(`%${from}%`)}`;
         const targets: [string, string][] = [
             ['rex_yrewrite_domain', 'domain'], ['rex_yrewrite_alias', 'alias_domain'], ['rex_yrewrite_forward', 'domain'],
-            ['rex_consent_kit_domain', 'host'], ['rex_url_generator_url', 'url'], ['rex_config', 'value'],
+            ['rex_consent_kit_domain', 'host'], ['rex_consent_manager_domain', 'uid'], ['rex_url_generator_url', 'url'], ['rex_config', 'value'],
         ];
         for (const [table, col] of targets) {
             if (columns.has(`${table}.${col}`)) {

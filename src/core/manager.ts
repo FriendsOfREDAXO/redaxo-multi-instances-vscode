@@ -122,7 +122,7 @@ async function movePath(from: string, to: string): Promise<void> {
         if ((error as NodeJS.ErrnoException).code !== 'EXDEV') {
             throw error;
         }
-        await fs.cp(from, to, { recursive: true, verbatimSymlinks: true });
+        await fs.cp(from, to, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
         await fs.rm(from, { recursive: true, force: true });
     }
 }
@@ -982,13 +982,13 @@ export class InstanceManager {
                 if (['.export', 'manifest.json', 'db-dump.sql', 'redaxo-files.tar.gz', INSTANCE_CONFIG_FILE, 'docker-compose.yml', '.env', 'docker'].includes(entry)) {
                     continue;
                 }
-                await fs.cp(path.join(tmp, entry), path.join(dir, entry), { recursive: true, verbatimSymlinks: true });
+                await fs.cp(path.join(tmp, entry), path.join(dir, entry), { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
             }
             await fs.mkdir(path.join(dir, cfg.layout.webroot), { recursive: true });
             await this.writeDockerDir(dir, true);
             // keep customized build files from 2.x archives
             if (await exists(path.join(tmp, 'docker'))) {
-                await fs.cp(path.join(tmp, 'docker'), path.join(dir, 'docker'), { recursive: true, force: true });
+                await fs.cp(path.join(tmp, 'docker'), path.join(dir, 'docker'), { recursive: true, force: true, preserveTimestamps: true });
             }
             if (dump && await exists(dump)) {
                 progress('Preparing database import…');
@@ -1058,10 +1058,10 @@ export class InstanceManager {
             await run('tar', ['-xzf', filesTar, '-C', unpack]);
             const top = (await fs.readdir(unpack))[0];
             if (top === 'project') {
-                await fs.cp(path.join(unpack, 'project'), path.join(tmp, 'project'), { recursive: true });
+                await fs.cp(path.join(unpack, 'project'), path.join(tmp, 'project'), { recursive: true, preserveTimestamps: true });
             } else if (top) {
                 await fs.mkdir(path.join(tmp, 'data'), { recursive: true });
-                await fs.cp(path.join(unpack, top), path.join(tmp, 'data', 'redaxo'), { recursive: true });
+                await fs.cp(path.join(unpack, top), path.join(tmp, 'data', 'redaxo'), { recursive: true, preserveTimestamps: true });
                 layout.webroot = 'data/redaxo';
                 layout.docroot = '/var/www/html';
             }
